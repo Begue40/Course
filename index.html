@@ -71,6 +71,7 @@ input:not([type=checkbox]),select,textarea{width:100%;min-height:46px;border:1px
 fieldset{border:0;padding:0;margin:0}.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:6px}
 .days label{position:relative;display:grid;place-items:center;height:44px;border:1px solid var(--line);border-radius:10px;font-size:14px}
 .days input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%}.days label:has(:checked){background:var(--red);color:#fff}.days label:has(:focus-visible){outline:3px solid var(--acc)}
+.pl{white-space:pre-line}form[data-renfo] .run,form:not([data-renfo]) .ren{display:none}
 .err{color:var(--acc);font-weight:600}.err:empty{display:none}
 </style>
 <nav aria-label="Navigation" hidden><div>
@@ -95,7 +96,7 @@ const pace=s=>{s=Math.round(s);return`${Math.floor(s/60)}:${p2(s%60)}`};
 // "50:00" -> 3000, "1:45:00" -> 6300, "50" -> 50 min
 const secs=t=>{t=String(t).trim();if(!t)return null;if(!/^\d+(:[0-5]?\d){0,2}$/.test(t))return NaN;const a=t.split(':').map(Number);return a.length==1?a[0]*60:a.reduce((x,y)=>x*60+y)};
 const day=(s,o={weekday:'long',day:'numeric',month:'long'})=>dt(s).toLocaleDateString('fr-FR',o);
-const T={ef:['Endurance fondamentale',3],sl:['Sortie longue',4],fartlek:['Fartlek',5],seuil:['Seuil',6],spe:['Allure objectif',7],vma:['VMA',8],test:['Test chrono',9],libre:['Séance libre',null],course:['Jour J',9]};
+const T={ef:['Endurance fondamentale',3],sl:['Sortie longue',4],fartlek:['Fartlek',5],seuil:['Seuil',6],spe:['Allure objectif',7],vma:['VMA',8],test:['Test chrono',9],renfo:['Renforcement',6],libre:['Séance libre',null],course:['Jour J',9]};
 const RPE=['Repos','Très, très facile','Facile','Modéré','Un peu dur','Dur','Dur +','Très dur','Très dur +','Presque maximal','Maximal'];
 
 // Temps équivalent sur une autre distance (formule de Riegel).
@@ -140,7 +141,7 @@ function match(sea,act){
   const used=new Set,res={};
   for(const s of sea){const a=act.find(a=>a.seance==s.id&&!used.has(a.id));if(a){res[s.id]=a;used.add(a.id)}}// importée depuis la séance
   for(const tol of[0,1])for(const s of sea){if(res[s.id])continue;
-    const a=act.find(a=>!used.has(a.id)&&Math.abs(diff(s.date,a.date))<=tol&&(tol==0||s.date<=today()&&!sea.some(x=>x!==s&&x.date==a.date.slice(0,10))));
+    const a=act.find(a=>!used.has(a.id)&&!!a.renfo==(s.type=='renfo')&&Math.abs(diff(s.date,a.date))<=tol&&(tol==0||s.date<=today()&&!sea.some(x=>x!==s&&(x.type=='renfo')==(s.type=='renfo')&&x.date==a.date.slice(0,10))));
     if(a){res[s.id]=a;used.add(a.id)}}
   return res;
 }
@@ -188,8 +189,12 @@ const load=a=>a.rpe!=null?a.rpe*a.sec/60:0;
 const rpeBtns=(id,v)=>`<div class="rpe">${RPE.map((l,i)=>`<button type="button" data-rpe="${i}" data-id="${h(id)}" aria-pressed="${v===i}" aria-label="${i}, ${l}">${i}</button>`).join('')}</div>`;
 const sState=s=>M[s.id]?'<span class="ok">Faite</span>':s.date<today()?'<span class="ko">Manquée</span>':s.date==today()?'<b>Aujourd’hui</b>':'';
 const dcol=s=>`<span class="d">${dt(s).getDate()}<small>${day(s,{weekday:'short'})}</small></span>`;
-const sRow=s=>`<button class="item" data-open="voir" data-id="${h(s.id)}">${dcol(s.date)}<span><b>${h(T[s.type]?.[0])}</b><br><small>${s.km?fr(s.km)+' km':''}${s.allure?' · '+h(s.allure):''}</small></span><span>${sState(s)}</span></button>`;
-const aRow=a=>`<button class="item" data-open="act" data-id="${h(a.id)}">${dcol(a.date)}<span><b>${h(a.nom)}</b><br><small>${fr(a.km,2)} km · ${dur(a.sec)} · ${pace(a.sec/a.km)} /km${a.note?'<br>« '+h(a.note.slice(0,140))+(a.note.length>140?'…':'')+' »':''}</small></span><span>${a.rpe!=null?`RPE <b>${a.rpe}</b>`:'<span class="ko">À noter</span>'}</span></button>`;
+// Le renfo se mesure en minutes, la course en kilomètres et en allure.
+const aTxt=a=>a.renfo?`${Math.round(a.sec/60)} min`:`${fr(a.km,2)} km · ${dur(a.sec)} · ${pace(a.sec/a.km)} /km`;
+const sTxt=s=>s.type=='renfo'?(s.min?s.min+' min':''):[s.km&&fr(s.km)+' km',h(s.allure)].filter(Boolean).join(' · ');
+const sDl=s=>`<dl>${s.type=='renfo'?`<div><dt>Durée</dt><dd>${s.min?s.min+' min':'Libre'}</dd></div>`:`<div><dt>Distance</dt><dd>${s.km?fr(s.km)+' km':'Libre'}</dd></div><div><dt>Allure</dt><dd>${h(s.allure||'Sensations')}</dd></div>`}<div><dt>RPE visé</dt><dd>${s.rpe??'–'}</dd></div></dl>`;
+const sRow=s=>`<button class="item" data-open="voir" data-id="${h(s.id)}">${dcol(s.date)}<span><b>${h(T[s.type]?.[0])}</b><br><small>${sTxt(s)}</small></span><span>${sState(s)}</span></button>`;
+const aRow=a=>`<button class="item" data-open="act" data-id="${h(a.id)}">${dcol(a.date)}<span><b>${h(a.nom)}</b><br><small>${aTxt(a)}${a.note?'<br>« '+h(a.note.slice(0,140))+(a.note.length>140?'…':'')+' »':''}</small></span><span>${a.rpe!=null?`RPE <b>${a.rpe}</b>`:'<span class="ko">À noter</span>'}</span></button>`;
 const oval=d=>{const x=4+d,y=4+d,w=352-2*d,H=222-2*d,r=H/2;return`M180 ${y+H}H${x+w-r}A${r} ${r} 0 0 0 ${x+w-r} ${y}H${x+r}A${r} ${r} 0 0 0 ${x+r} ${y+H}H180`};
 // Objectifs enregistrés avant l'ajout de « debut » : on part de la première séance du plan.
 const debut=()=>obj.debut||sea.filter(s=>s.auto&&s.date<=obj.date)[0]?.date||today();
@@ -215,9 +220,9 @@ const V={
 accueil(){
   const nx=sea.find(s=>s.date>=today()&&!M[s.id]),no=act.find(a=>a.rpe==null&&diff(a.date,today())<=7);
   return`<section class="hero"><div class="w">${hero()}</div></section>
-  <section><div class="w card"><h2>Prochaine séance</h2>${nx?`<p class="m">${day(nx.date)}</p><h3 style="margin-top:10px">${h(T[nx.type]?.[0])}</h3><p>${h(nx.but)}</p><dl><div><dt>Distance</dt><dd>${nx.km?fr(nx.km)+' km':'Libre'}</dd></div><div><dt>Allure</dt><dd>${h(nx.allure||'Sensations')}</dd></div><div><dt>RPE visé</dt><dd>${nx.rpe??'–'}</dd></div></dl><p>${h(nx.detail)}</p><button class="go" style="width:100%;margin-top:14px" data-open="voir" data-id="${h(nx.id)}">Ouvrir la séance</button>`:'<p class="m">Rien de prévu. Crée le plan depuis l’objectif ou ajoute une séance.</p><p style="margin-top:12px"><button data-open="sea">Ajouter une séance</button></p>'}</div></section>
-  ${no?`<section><div class="w"><h2>Comment c’était ?</h2><p>${h(no.nom)}, ${day(no.date)}, ${fr(no.km,2)} km</p>${rpeBtns(no.id,null)}<div class="row" style="margin-top:8px"><small>0 repos</small><small>10 maximal</small></div></div></section>`:''}
-  <section><div class="w"><h2>Dernières sorties</h2>${act.slice(0,5).map(aRow).join('')||`<p class="m">Les courses importées apparaîtront ici, avec le RPE et les sensations.</p>`}</div></section>
+  <section><div class="w card"><h2>Prochaine séance</h2>${nx?`<p class="m">${day(nx.date)}</p><h3 style="margin-top:10px">${h(T[nx.type]?.[0])}</h3><p>${h(nx.but)}</p>${sDl(nx)}<p class="pl">${h(nx.detail)}</p><button class="go" style="width:100%;margin-top:14px" data-open="voir" data-id="${h(nx.id)}">Ouvrir la séance</button>`:'<p class="m">Rien de prévu. Crée le plan depuis l’objectif ou ajoute une séance.</p><p style="margin-top:12px"><button data-open="sea">Ajouter une séance</button></p>'}</div></section>
+  ${no?`<section><div class="w"><h2>Comment c’était ?</h2><p>${h(no.nom)}, ${day(no.date)}, ${aTxt(no)}</p>${rpeBtns(no.id,null)}<div class="row" style="margin-top:8px"><small>0 repos</small><small>10 maximal</small></div></div></section>`:''}
+  <section><div class="w"><h2>Dernières séances</h2>${act.slice(0,5).map(aRow).join('')||`<p class="m">Les séances faites apparaîtront ici, avec le RPE et les sensations.</p>`}</div></section>
   <section><div class="w"><h2>Partager avec l’athlète</h2><p class="m" style="margin:8px 0 12px">Envoie-lui ce lien : il verra les mêmes séances et pourra remplir ses sorties. Toute personne qui a le lien peut voir et modifier ce carnet.</p><button data-partage style="width:100%">Partager le lien</button></div></section>`},
 plan(){
   const ws=[...new Set([...sea.map(s=>mon(s.date)),mon(today()),week])].sort(),max=Math.max(1,...ws.map(w=>Math.max(sum(wkSea(w),'km'),sum(wkActs(w),'km'))));
@@ -228,7 +233,7 @@ plan(){
   <section><div class="w"><div class="row"><button data-week="${add(week,-7)}" aria-label="Semaine précédente">‹</button><h3 style="text-align:center">Semaine du ${day(week,{day:'numeric',month:'long'})}</h3><button data-week="${add(week,7)}" aria-label="Semaine suivante">›</button></div>
   ${ph?`<p style="margin-top:14px"><b>Phase ${ph.toLowerCase()}</b><br>${{Base:'Construire l’endurance et réveiller la vitesse.','Développement':'Élever ton seuil et découvrir l’allure objectif.','Spécifique':'Répéter l’allure objectif, de plus en plus longtemps.','Affûtage':'Moins de volume pour arriver frais.'}[ph]||''}</p>`:''}<p style="margin:12px 0 4px"><b>${fr(done)} km</b> courus sur ${fr(sum(S,'km'))} prévus, ${S.filter(s=>M[s.id]).length} séance(s) faite(s) sur ${S.length}</p>${S.map(sRow).join('')||'<p class="m">Aucune séance cette semaine.</p>'}</div></section>`},
 sorties(){
-  let c='';return`<section><div class="w"><div class="row"><h1>Sorties</h1><button data-open="man">Ajouter à la main</button></div><p style="margin-top:12px">${capBtn('Importer une capture Strava')}</p>${act.map(a=>{const k=day(a.date,{month:'long',year:'numeric'}),t=k==c?'':`<h3 style="margin-top:22px;text-transform:capitalize">${k}</h3>`;c=k;return t+aRow(a)}).join('')||'<p class="m" style="margin-top:14px">Aucune course pour l’instant.</p>'}</div></section>`},
+  let c='';return`<section><div class="w"><div class="row"><h1>Sorties</h1><button data-open="man">Ajouter à la main</button></div><p style="margin-top:12px">${capBtn('Importer une capture Strava')}</p>${act.map(a=>{const k=day(a.date,{month:'long',year:'numeric'}),t=k==c?'':`<h3 style="margin-top:22px;text-transform:capitalize">${k}</h3>`;c=k;return t+aRow(a)}).join('')||'<p class="m" style="margin-top:14px">Aucune séance faite pour l’instant.</p>'}</div></section>`},
 progres(){
   const b=act.filter(a=>a.km>=3).sort((x,y)=>x.sec/x.km-y.sec/y.km)[0],l=[...act].sort((x,y)=>y.km-x.km)[0],y=act.filter(a=>a.date.slice(0,4)==today().slice(0,4));
   const seg=(k,v,o)=>`<div class="seg" role="group">${o.map(([i,t])=>`<button data-${k}="${i}" aria-pressed="${i==v}">${t}</button>`).join('')}</div>`;
@@ -237,7 +242,7 @@ progres(){
 };
 function chart(){
   const s=$('#ch');if(!s)return;const W=s.clientWidth,H=250,L=met=='est'?54:44,B=26,Tp=14,m=mon(today());
-  const rows=Array.from({length:span},(_,i)=>{const w=add(m,-7*(span-1-i)),A=wkActs(w),R=A.filter(a=>a.rpe!=null),k=sum(A,'km');return{w,p:met=='km'?sum(wkSea(w),'km'):0,v:met=='est'?level(obj.km,obj.ref10,add(debut(),-56),add(w,7)):met=='km'?k:met=='load'?R.reduce((t,a)=>t+load(a),0):met=='pace'?(k?sum(A,'sec')/k:null):R.length?sum(R,'rpe')/R.length:null}});
+  const rows=Array.from({length:span},(_,i)=>{const w=add(m,-7*(span-1-i)),A=wkActs(w),R=A.filter(a=>a.rpe!=null),k=sum(A,'km');return{w,p:met=='km'?sum(wkSea(w),'km'):0,v:met=='est'?level(obj.km,obj.ref10,add(debut(),-56),add(w,7)):met=='km'?k:met=='load'?R.reduce((t,a)=>t+load(a),0):met=='pace'?(k?sum(A.filter(a=>a.km),'sec')/k:null):R.length?sum(R,'rpe')/R.length:null}});
   const f=v=>v==null?'aucune donnée':met=='km'?fr(v)+' km':met=='load'?fr(v,0)+' UA':met=='est'?dur(v):met=='pace'?pace(v)+' /km':fr(v)+' / 10';
   const vs=rows.map(r=>r.v).filter(v=>v!=null),line=['est','pace','rpe'].includes(met);
   let lo=0,hi=met=='rpe'?10:Math.max(met=='km'?10:100,...rows.map(r=>Math.max(r.v,r.p)));if(met=='pace'){hi=Math.min(...vs,420)-20;lo=Math.max(...vs,360)+20}
@@ -267,17 +272,20 @@ const tag0=lien()?.tag;addEventListener('hashchange',()=>lien()?.tag==tag0?rende
 const head=t=>`<div class="row"><h2 id="dt">${t}</h2><button type="button" data-close>Fermer</button></div>`;
 const F=(id,l,v='',a='')=>`<label for="${id}">${l}<input id="${id}" name="${id}" value="${h(v)}" ${a}></label>`;
 const dec='inputmode="decimal" autocomplete="off"';
+const EXO='Squat 4 × 8&#10;Fentes 3 × 10 par jambe&#10;Mollets 3 × 15&#10;Gainage 3 × 45 s';
 const DL={
 obj(){const o=obj||{},m=mon(today()),av=[1,2,3,4].reduce((t,i)=>t+sum(wkActs(add(m,-7*i)),'km'),0)/4,j=o.jours||[1,3,6];
   return head('Objectif')+`<form>${F('athlete','Prénom de l’athlète <small>(facultatif)</small>',o.athlete,'maxlength="40" autocomplete="off"')}<div class="two">${F('km','Distance en km',o.km?fr(o.km,2):'10',dec+' required')}${F('chrono','En moins de',tin(o.chrono),'placeholder="50:00" autocomplete="off" required')}</div>${F('date','Le jour de la course ou du chrono',o.date||add(today(),70),`type="date" min="${add(today(),7)}" required`)}${F('ref10','Chrono actuel sur 10 km <small>(vide si inconnu : un test le mesurera)</small>',tin(o.ref10),'placeholder="55:00" autocomplete="off"')}${F('vol','Volume actuel, en km par semaine <small>(point de départ du plan, pas un objectif)</small>',Math.round(av>=5?av:o.vol||15),dec+' required')}
   <fieldset><legend>Jours de course <small>(2 à 5)</small></legend><div class="days">${['Lu','Ma','Me','Je','Ve','Sa','Di'].map((d,i)=>`<label><input type="checkbox" id="j${i}" name="jours" value="${i}" ${j.includes(i)?'checked':''}>${d}</label>`).join('')}</div></fieldset>
   <p class="m">Le dernier jour coché accueille la sortie longue. Créer le plan remplace les séances générées à venir ; celles que tu as ajoutées ou modifiées restent.</p><p class="err" role="alert"></p><button class="go" value="plan">Enregistrer et créer le plan</button><button value="save">Enregistrer sans toucher au plan</button></form>`},
 sea(id){const s=sea.find(x=>x.id==id)||{date:week>today()?week:today(),type:'ef',rpe:3},a=M[s.id];
-  return head(id?h(T[s.type]?.[0]):'Nouvelle séance')+(a?`<p class="ok" style="margin-top:12px">Faite : ${fr(a.km,2)} km${s.km?` sur ${fr(s.km)} prévus`:''}, ${pace(a.sec/a.km)} /km${a.rpe!=null?`, RPE ${a.rpe}${s.rpe!=null?` pour ${s.rpe} visé`:''}`:''}</p>`:'')+`<form><div class="two">${F('date','Date',s.date,'type="date" required')}<label for="type">Type<select id="type" name="type">${Object.entries(T).map(([k,[t]])=>`<option value="${k}" ${k==s.type?'selected':''}>${t}</option>`).join('')}</select></label></div><label for="but">Objectif de la séance<textarea id="but" name="but" rows="2">${h(s.but)}</textarea></label><label for="detail">Déroulé<textarea id="detail" name="detail" rows="3">${h(s.detail)}</textarea></label><div class="two">${F('km','Distance en km',s.km?fr(s.km):'',dec)}${F('rpe','RPE visé (0 à 10)',s.rpe,'type="number" min="0" max="10"')}</div>${F('allure','Allure visée',s.allure,'placeholder="6:00 à 6:30 /km"')}<p class="err" role="alert"></p><button class="go">Enregistrer</button>${id?'<button type="button" data-del="sea">Supprimer la séance</button>':''}</form>`},
+  return head(id?h(T[s.type]?.[0]):'Nouvelle séance')+(a?`<p class="ok" style="margin-top:12px">Faite : ${aTxt(a)}${sTxt(s)?` (prévu : ${sTxt(s)})`:''}${a.rpe!=null?`, RPE ${a.rpe}${s.rpe!=null?` pour ${s.rpe} visé`:''}`:''}</p>`:'')+`<form ${s.type=='renfo'?'data-renfo':''}><div class="two">${F('date','Date',s.date,'type="date" required')}<label for="type">Type<select id="type" name="type">${Object.entries(T).map(([k,[t]])=>`<option value="${k}" ${k==s.type?'selected':''}>${t}</option>`).join('')}</select></label></div><label for="but">Objectif de la séance<textarea id="but" name="but" rows="2">${h(s.but)}</textarea></label><label for="detail">Déroulé<textarea id="detail" name="detail" rows="5" placeholder="${s.type=='renfo'?EXO:''}">${h(s.detail)}</textarea></label><div class="two"><div class="run">${F('km','Distance en km',s.km?fr(s.km):'',dec)}</div><div class="ren">${F('min','Durée en minutes',s.min,'inputmode="numeric" autocomplete="off"')}</div>${F('rpe','RPE visé (0 à 10)',s.rpe,'type="number" min="0" max="10"')}</div><div class="run">${F('allure','Allure visée',s.allure,'placeholder="6:00 à 6:30 /km"')}</div><p class="err" role="alert"></p><button class="go">Enregistrer</button>${id?'<button type="button" data-del="sea">Supprimer la séance</button>':''}</form>`},
 voir(id){const s=sea.find(x=>x.id==id);if(!s)return head('Séance introuvable');const a=M[id];
-  return head(h(T[s.type]?.[0]))+`<p class="m">${day(s.date)}</p>${s.but?`<p style="margin-top:12px"><b>Objectif</b><br>${h(s.but)}</p>`:''}<div class="card"><dl><div><dt>Distance</dt><dd>${s.km?fr(s.km)+' km':'Libre'}</dd></div><div><dt>Allure</dt><dd>${h(s.allure||'Aux sensations')}</dd></div><div><dt>RPE visé</dt><dd>${s.rpe??'–'}</dd></div></dl></div>${s.detail?`<p><b>Déroulé</b><br>${h(s.detail)}</p>`:''}`+(a?`<p class="ok" style="margin:18px 0 10px">Séance faite : ${fr(a.km,2)} km en ${dur(a.sec)}, ${pace(a.sec/a.km)} /km</p><button class="go" style="width:100%" data-open="act" data-id="${h(a.id)}">${a.rpe!=null?`Voir la sortie (RPE ${a.rpe})`:'Noter le RPE'}</button>`:`<div style="display:grid;gap:10px;margin-top:20px"><p><b>Séance terminée ?</b></p>${capBtn('Importer la capture Strava',id)}<button data-open="man" data-pour="${h(id)}">Saisir à la main</button></div>`)+`<button style="width:100%;margin-top:10px" data-open="sea" data-id="${h(id)}">Modifier la séance</button>`},
+  return head(h(T[s.type]?.[0]))+`<p class="m">${day(s.date)}</p>${s.but?`<p style="margin-top:12px"><b>Objectif</b><br>${h(s.but)}</p>`:''}<div class="card">${sDl(s)}</div>${s.detail?`<p class="pl"><b>Déroulé</b><br>${h(s.detail)}</p>`:''}`+(a?`<p class="ok" style="margin:18px 0 10px">Séance faite : ${aTxt(a)}</p><button class="go" style="width:100%" data-open="act" data-id="${h(a.id)}">${a.rpe!=null?`Voir le ressenti (RPE ${a.rpe})`:'Noter le RPE'}</button>`:`<div style="display:grid;gap:10px;margin-top:20px"><p><b>Séance terminée ?</b></p>${s.type=='renfo'?`<button class="go" data-open="fait" data-id="${h(id)}">J’ai fait la séance</button>`:`${capBtn('Importer la capture Strava',id)}<button data-open="man" data-pour="${h(id)}">Saisir à la main</button>`}</div>`)+`<button style="width:100%;margin-top:10px" data-open="sea" data-id="${h(id)}">Modifier la séance</button>`},
+fait(id){const s=sea.find(x=>x.id==id);if(!s)return head('Séance introuvable');
+  return head('Séance de renfo faite')+`<form><div class="two">${F('date','Date',s.date<today()?s.date:today(),`type="date" max="${today()}" required`)}${F('min','Durée en minutes',s.min,'inputmode="numeric" autocomplete="off" required')}</div><p class="err" role="alert"></p><button class="go">Enregistrer et noter le RPE</button></form>`},
 act(id){const a=act.find(x=>x.id==id);if(!a)return head('Sortie introuvable');const s=sea.find(x=>M[x.id]?.id==id);
-  return head(h(a.nom))+`<p class="m">${day(a.date)}</p><div class="card"><dl><div><dt>Distance</dt><dd>${fr(a.km,2)} km</dd></div><div><dt>Durée</dt><dd>${dur(a.sec)}</dd></div><div><dt>Allure</dt><dd>${pace(a.sec/a.km)} /km</dd></div><div><dt>Dénivelé</dt><dd>${fr(a.dplus||0,0)} m</dd></div><div><dt>RPE</dt><dd>${a.rpe??'–'}</dd></div><div><dt>Charge</dt><dd>${a.rpe!=null?fr(load(a),0)+' UA':'–'}</dd></div></dl></div>${s?`<p><b>Séance prévue : ${h(T[s.type]?.[0])}</b><br>${s.km?fr(s.km)+' km':''}${s.allure?' · '+h(s.allure):''}${s.rpe!=null?' · RPE '+s.rpe:''}<br>${h(s.but)}</p>`:'<p class="m">Sortie hors plan.</p>'}
+  return head(h(a.nom))+`<p class="m">${day(a.date)}</p><div class="card"><dl>${a.renfo?`<div><dt>Durée</dt><dd>${Math.round(a.sec/60)} min</dd></div>`:`<div><dt>Distance</dt><dd>${fr(a.km,2)} km</dd></div><div><dt>Durée</dt><dd>${dur(a.sec)}</dd></div><div><dt>Allure</dt><dd>${pace(a.sec/a.km)} /km</dd></div><div><dt>Dénivelé</dt><dd>${fr(a.dplus||0,0)} m</dd></div>`}<div><dt>RPE</dt><dd>${a.rpe??'–'}</dd></div><div><dt>Charge</dt><dd>${a.rpe!=null?fr(load(a),0)+' UA':'–'}</dd></div></dl></div>${s?`<p><b>Séance prévue : ${h(T[s.type]?.[0])}</b><br>${[sTxt(s),s.rpe!=null&&'RPE '+s.rpe].filter(Boolean).join(' · ')}<br>${h(s.but)}</p>`:'<p class="m">Sortie hors plan.</p>'}
   <h3 style="margin-top:18px">Effort ressenti<span id="lib">${a.rpe!=null?' : '+RPE[a.rpe].toLowerCase():''}</span></h3>${rpeBtns(id,a.rpe)}<form><label for="note">Sensations<textarea id="note" name="note" rows="3" placeholder="Jambes, souffle, météo, douleurs…">${h(a.note)}</textarea></label><p class="err" role="alert"></p><button class="go">Enregistrer</button>${id[0]=='m'?'<button type="button" data-del="act">Supprimer la sortie</button>':''}</form>`},
 man(p){const o={...(p?.lue?{}:{date:today()}),...p};
   if(o.lit)return head('Lecture de la capture')+'<p style="margin-top:14px" role="status">Cela prend quelques secondes, un peu plus la première fois.</p>';
@@ -286,12 +294,13 @@ man(p){const o={...(p?.lue?{}:{date:today()}),...p};
 // Après l'ajout, enchaîner sur le RPE dès que la sortie est revenue de la base.
 function ouvrir(){if(apres&&!dlg.open&&act.some(a=>a.id==apres)){const id=apres;apres=null;show('act',id)}}
 function show(k,id){open_={k,id};dlg.innerHTML=DL[k](id);if(!dlg.open)dlg.showModal()}
+dlg.addEventListener('change',e=>{if(e.target.id!='type')return;const f=e.target.form,on=e.target.value=='renfo';f.toggleAttribute('data-renfo',on);f.detail.placeholder=on?EXO.replaceAll('&#10;','\n'):''});
 dlg.addEventListener('close',()=>{if(!dlg.open)open_=null});// l'événement arrive après une réouverture immédiate
 
 /* ---------- enregistrement ---------- */
 const need=k=>{if(!db)throw Error('Sauvegarde indisponible.');if(!ok[k])throw Error('Tes données ne sont pas encore chargées. Réessaie dans un instant.')};
 const saveSea=l=>{need('sea');return db.doc('carnet/plan').set({seances:l})};
-const savePlan=o=>{const keep=sea.filter(s=>!s.auto||s.date<today()||M[s.id]),d=new Set(keep.map(s=>s.date));return saveSea([...keep,...plan(o,today()).filter(s=>!d.has(s.date))])};
+const savePlan=o=>{const keep=sea.filter(s=>!s.auto||s.date<today()||M[s.id]),d=new Set(keep.filter(s=>s.type!='renfo').map(s=>s.date));return saveSea([...keep,...plan(o,today()).filter(s=>!d.has(s.date))])};
 async function adapt(){need('sea');const e=est(),o={...obj,debut:debut(),depart:obj.depart??e,base:eq(obj.km,e,10)};await savePlan(o);await db.doc('carnet/objectif').set(o)}
 let q=Promise.resolve();// une écriture à la fois
 const saveActs=l=>q=q.catch(()=>{}).then(async()=>{need('act');const by={};for(const{id,...a}of l)(by[a.date.slice(0,7)]??={})[id]=a;
@@ -314,8 +323,11 @@ dlg.addEventListener('submit',async ev=>{ev.preventDefault();const f=new FormDat
       const same=obj&&obj.km==km&&o.debut==obj.debut;o.depart=(same?obj.depart:null)??now;o.base=mk||!same?(now?eq(km,now,10):null):obj.base??null;
       if(mk)await savePlan(o);
       await db.doc('carnet/objectif').set(o);if(mk){week=mon(today());aller('plan')}}
-    if(k=='sea'){const s={id:id||'x'+Date.now(),date:g('date'),type:g('type'),but:g('but'),detail:g('detail'),km,rpe:g('rpe')===''?null:+g('rpe'),allure:g('allure'),auto:false};week=mon(s.date);await saveSea([...sea.filter(x=>x.id!=s.id),s])}
+    if(k=='sea'){const rf=g('type')=='renfo',min=rf&&g('min')?Math.round(num(g('min'))):null;if(rf&&g('min')&&!(min>0&&min<=600))throw Error('Durée à vérifier.');
+      const s={id:id||'x'+Date.now(),date:g('date'),type:g('type'),but:g('but'),detail:g('detail'),km:rf?null:km,min,rpe:g('rpe')===''?null:+g('rpe'),allure:rf?'':g('allure'),auto:false};week=mon(s.date);await saveSea([...sea.filter(x=>x.id!=s.id),s])}
     if(k=='act')await patch(id,{note:g('note')});
+    if(k=='fait'){const min=Math.round(num(g('min')));if(!(min>0&&min<=600))throw Error('Écris la durée en minutes, par exemple 45.');
+      apres='m'+Date.now();await saveActs([{id:apres,nom:'Renforcement',renfo:true,date:g('date')+'T12:00:00',km:0,sec:min*60,seance:id}]);dlg.close();ouvrir();return}
     if(k=='man'){const s=secs(g('sec'));if(!(s>0)||!km)throw Error('Écris la durée comme 45:30.');if(s/km<120||s/km>1800)throw Error('La durée ne correspond pas à la distance.');
       if(!ev.target.dataset.sure&&act.some(a=>a.date.slice(0,10)==g('date')&&Math.abs(a.km-km)<.1)){ev.target.dataset.sure=1;throw Error('Cette sortie semble déjà enregistrée. Appuie encore sur Ajouter pour la garder en double.')}
       apres='m'+Date.now();await saveActs([{id:apres,nom:g('nom'),date:g('date')+'T12:00:00',km,sec:s,dplus:num(g('dplus'))||0,...(id?.pour&&{seance:id.pour})}]);dlg.close();ouvrir();return}
@@ -403,7 +415,7 @@ if(!lien())render();else{
   db=ouvrirBase(lien());status('Chargement…');
   const got=k=>{ok[k]=true;if(!(ok.sea&&ok.act))return;status(obj?.athlete||'Stride');render();ouvrir()};
   db.collection('carnet').onSnapshot(s=>{const g=i=>s.docs.find(d=>d.id==i)?.data();obj=g('objectif')||null;sea=[...(g('plan')?.seances||[])];got('sea')});
-  db.collection('sorties').onSnapshot(s=>{const m=new Map;for(const x of s.docs.map(d=>d.data()))for(const[id,a]of Object.entries(x.a||{}))if(!a.del&&a.km&&a.sec)m.set(id,{id,...a});act=[...m.values()].sort((a,b)=>a.date<b.date?1:-1);got('act')});
+  db.collection('sorties').onSnapshot(s=>{const m=new Map;for(const x of s.docs.map(d=>d.data()))for(const[id,a]of Object.entries(x.a||{}))if(!a.del&&(a.km||a.renfo)&&a.sec)m.set(id,{id,...a});act=[...m.values()].sort((a,b)=>a.date<b.date?1:-1);got('act')});
   let panne=false;const maj=()=>db.lireTout().then(()=>{if(panne){panne=false;say('')}},x=>{panne=true;say(x?.code=='regles'?'Firebase refuse l’accès : vérifie les règles de la base.':'Pas de connexion. Les données affichées peuvent dater.')});
   maj();db.ecouter(maj);document.addEventListener('visibilitychange',()=>document.hidden||maj());addEventListener('online',maj);
 }
