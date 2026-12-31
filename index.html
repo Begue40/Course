@@ -99,8 +99,10 @@ const fr=(n,d=1)=>Number(n).toLocaleString('fr-FR',{maximumFractionDigits:d});
 const dur=s=>{s=Math.round(s);const H=Math.floor(s/3600),M=Math.floor(s%3600/60);return H?`${H} h ${p2(M)}`:`${M}:${p2(s%60)}`};
 const tin=s=>{if(!s)return'';const H=Math.floor(s/3600);return(H?H+':':'')+p2(Math.floor(s%3600/60))+':'+p2(s%60)};
 const pace=s=>{s=Math.round(s);return`${Math.floor(s/60)}:${p2(s%60)}`};
-// "50:00" -> 3000, "1:45:00" -> 6300, "50" -> 50 min
-const secs=t=>{t=String(t).trim();if(!t)return null;if(!/^\d+(:[0-5]?\d){0,2}$/.test(t))return NaN;const a=t.split(':').map(Number);return a.length==1?a[0]*60:a.reduce((x,y)=>x*60+y)};
+// Accepte 1:03:42, 1 : 03 : 42, 45:30, 45.30, 45, 1h03, 1h03min42s, 45min. Un nombre seul = des minutes.
+const secs=t=>{t=String(t).toLowerCase().replace(/\s/g,'');if(!t)return null;
+  let m=t.match(/^(?:(\d+)h)?(?:(\d{1,3})(?:mi?n?(?:(\d{1,2})s?)?)?)?$/);if(m)return(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0);
+  return/^\d+([:.,][0-5]\d){1,2}$/.test(t)?t.split(/[:.,]/).reduce((x,y)=>x*60+ +y,0):NaN};
 const day=(s,o={weekday:'long',day:'numeric',month:'long'})=>dt(s).toLocaleDateString('fr-FR',o);
 const T={ef:['Endurance fondamentale',3],sl:['Sortie longue',4],fartlek:['Fartlek',5],seuil:['Seuil',6],spe:['Allure objectif',7],vma:['VMA',8],test:['Test chrono',9],renfo:['Renforcement',6],libre:['Séance libre',null],course:['Jour J',9]};
 const RPE=['Repos','Très, très facile','Facile','Modéré','Un peu dur','Dur','Dur +','Très dur','Très dur +','Presque maximal','Maximal'];
@@ -297,7 +299,7 @@ act(id){const a=act.find(x=>x.id==id);if(!a)return head('Sortie introuvable');co
   <h3 style="margin-top:18px">Effort ressenti<span id="lib">${a.rpe!=null?' : '+RPE[a.rpe].toLowerCase():''}</span></h3>${rpeBtns(id,a.rpe)}<form><label for="note">Sensations<textarea id="note" name="note" rows="3" placeholder="Jambes, souffle, météo, douleurs…">${h(a.note)}</textarea></label><p class="err" role="alert"></p><button class="go">Enregistrer</button>${id[0]=='m'?'<button type="button" data-del="act">Supprimer la sortie</button>':''}</form>`},
 man(p){const o={...(p?.lue?{}:{date:today()}),...p};
   if(o.lit)return head('Lecture de la capture')+'<p style="margin-top:14px" role="status">Cela prend quelques secondes, un peu plus la première fois.</p>';
-  return head(o.lue?'Vérifie la sortie':'Ajouter une sortie')+(o.info?`<p class="ko" style="margin-top:10px">${h(o.info)}</p>`:'')+(o.lue?`<p class="m" style="margin-top:10px">${o.date&&o.km&&o.sec?'Voici ce qui a été lu. Corrige si besoin, puis ajoute.':'Certaines valeurs n’ont pas pu être lues. Complète les champs vides.'}</p>`:'')+`<form>${F('nom','Nom',o.nom||'Course à pied','maxlength="60" required')}${F('date','Date',o.date||'',`type="date" max="${today()}" required`)}<div class="two">${F('km','Distance en km',o.km?String(o.km).replace('.',','):'',dec+' required')}${F('sec','Durée',tin(o.sec),'placeholder="45:30" autocomplete="off" required')}</div>${F('dplus','Dénivelé en m <small>(facultatif)</small>',o.dplus??'','inputmode="numeric" autocomplete="off"')}<p class="err" role="alert"></p><button class="go">Ajouter</button></form>`}
+  return head(o.lue?'Vérifie la sortie':'Ajouter une sortie')+(o.info?`<p class="ko" style="margin-top:10px">${h(o.info)}</p>`:'')+(o.lue?`<p class="m" style="margin-top:10px">${o.date&&o.km&&o.sec?'Voici ce qui a été lu. Corrige si besoin, puis ajoute.':'Certaines valeurs n’ont pas pu être lues. Complète les champs vides.'}</p>`:'')+`<form>${F('nom','Nom',o.nom||'Course à pied','maxlength="60" required')}${F('date','Date',o.date||'',`type="date" max="${today()}" required`)}<div class="two">${F('km','Distance en km',o.km?String(o.km).replace('.',','):'',dec+' required')}${F('sec','Durée',tin(o.sec),'placeholder="45:30 ou 1:03:42" autocomplete="off" required')}</div>${F('dplus','Dénivelé en m <small>(facultatif)</small>',o.dplus??'','inputmode="numeric" autocomplete="off"')}<p class="err" role="alert"></p><button class="go">Ajouter</button></form>`}
 };
 // Après l'ajout, enchaîner sur le RPE dès que la sortie est revenue de la base.
 function ouvrir(){if(apres&&!dlg.open&&act.some(a=>a.id==apres)){const id=apres;apres=null;show('act',id)}}
@@ -340,7 +342,7 @@ dlg.addEventListener('submit',async ev=>{ev.preventDefault();const f=new FormDat
     if(k=='act')await patch(id,{note:g('note')});
     if(k=='fait'){const min=Math.round(num(g('min')));if(!(min>0&&min<=600))throw Error('Écris la durée en minutes, par exemple 45.');
       apres='m'+Date.now();await saveActs([{id:apres,nom:'Renforcement',renfo:true,date:g('date')+'T12:00:00',km:0,sec:min*60,seance:id}]);dlg.close();ouvrir();return}
-    if(k=='man'){const s=secs(g('sec'));if(!(s>0)||!km)throw Error('Écris la durée comme 45:30.');if(s/km<120||s/km>1800)throw Error('La durée ne correspond pas à la distance.');
+    if(k=='man'){const s=secs(g('sec'));if(!(s>0)||!km)throw Error('Écris la durée comme 45:30 ou 1:03:42.');if(s/km<120||s/km>1800)throw Error('La durée ne correspond pas à la distance.');
       if(!ev.target.dataset.sure&&act.some(a=>a.date.slice(0,10)==g('date')&&Math.abs(a.km-km)<.1)){ev.target.dataset.sure=1;throw Error('Cette sortie semble déjà enregistrée. Appuie encore sur Ajouter pour la garder en double.')}
       apres='m'+Date.now();await saveActs([{id:apres,nom:g('nom'),date:g('date')+'T12:00:00',km,sec:s,dplus:num(g('dplus'))||0,...(id?.pour&&{seance:id.pour})}]);dlg.close();ouvrir();return}
     dlg.close();
